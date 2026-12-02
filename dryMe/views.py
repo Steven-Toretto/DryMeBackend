@@ -37,6 +37,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.decorators import authentication_classes
 from .services.payments import process_stk_callback
 from .services.weigh_in import payment_block_reason, washing_block_reason
+from .services.order_flow import LAUNDRY_WITH_SHOP, STAMPS, transition_error
 
 from .services.wallet import settle_order
 logger = logging.getLogger(__name__)
@@ -168,7 +169,7 @@ def build_profile_stats(user):
         # Unpaid, declined, and cancelled orders are skipped. Enforces strict ledger alignment:
         # earnings = gross sales - commission. Sent as an exact 2-decimal text string.
         gross_sales = orders.filter(
-            status="completed",
+            status__in=["completed", "out_for_delivery", "delivered"],
             payment_status="paid",
         ).aggregate(total=Sum("amount_paid"))["total"] or Decimal("0.00")
 
@@ -176,9 +177,9 @@ def build_profile_stats(user):
             "shops_count": Shop.objects.filter(owner=user).count(),
             "total_orders": orders.count(),
             "active_orders": orders.filter(
-                status__in=["pending", "confirmed", "washing"]
+                status__in=["pending", "confirmed", "picked_up", "washing", "completed", "out_for_delivery"]
             ).count(),
-            "completed_orders": orders.filter(status="completed").count(),
+            "completed_orders": orders.filter(status__in=["completed", "out_for_delivery", "delivered"]).count(),
             "declined_orders": orders.filter(status="declined").count(),
             # ✅ Forces exact 2-decimal tracking strings to clear the '400' vs '400.00' mismatch
             "revenue": f"{gross_sales:.2f}",
@@ -201,9 +202,9 @@ def build_profile_stats(user):
     return {
         "total_orders": orders.count(),
         "active_orders": orders.filter(
-            status__in=["pending", "confirmed", "washing"]
+            status__in=["pending", "confirmed", "picked_up", "washing", "completed", "out_for_delivery"]
         ).count(),
-        "completed_orders": orders.filter(status="completed").count(),
+        "completed_orders": orders.filter(status__in=["completed", "out_for_delivery", "delivered"]).count(),
         "cancelled_orders": orders.filter(
             status__in=["cancelled", "declined"]
         ).count(),
@@ -894,17 +895,13 @@ class UpdateOrderStatusView(
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-            # Completed is final because earnings may already be credited.
-            if order.status == "completed":
-                return Response(
-                    {"error": "This order is already completed"},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
             new_status = request.data.get("status")
-            if new_status not in ["pending", "confirmed", "washing", "completed"]:
+
+            # Where can this order go from here? (services/order_flow.py)
+            problem = transition_error(order, new_status)
+            if problem:
                 return Response(
-                    {"error": "Invalid status"},
+                    {"error": problem},
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
@@ -921,15 +918,10 @@ class UpdateOrderStatusView(
             now = timezone.now()
 
             # Automatically set timestamps when the status first reaches a stage.
-            if new_status == "confirmed" and not order.confirmed_at:
-                order.confirmed_at = now
-                fields.append("confirmed_at")
-            elif new_status == "washing" and not order.washing_at:
-                order.washing_at = now
-                fields.append("washing_at")
-            elif new_status == "completed" and not order.completed_at:
-                order.completed_at = now
-                fields.append("completed_at")
+            stamp = STAMPS.get(new_status)
+            if stamp and not getattr(order, stamp):
+                setattr(order, stamp, now)
+                fields.append(stamp)
 
             order.save(update_fields=fields)
 
@@ -939,8 +931,11 @@ class UpdateOrderStatusView(
 
             status_messages = {
                 "confirmed": ("order_confirmed", f"{order.shop.name} confirmed your order"),
+                "picked_up": ("order_picked_up", f"{order.shop.name} has picked up your laundry"),
                 "washing": ("order_washing", f"{order.shop.name} started washing your order"),
-                "completed": ("order_completed", f"{order.shop.name} completed your order — ready for pickup"),
+                "completed": ("order_completed", f"{order.shop.name} finished washing your laundry"),
+                "out_for_delivery": ("order_delivering", f"{order.shop.name} is bringing your laundry back"),
+                "delivered": ("order_delivered", f"{order.shop.name} delivered your laundry"),
             }
             notification = status_messages.get(new_status)
 
@@ -1023,7 +1018,7 @@ class DeclineOrderView(APIView):
                     status=status.HTTP_403_FORBIDDEN
                 )
 
-            if order.status in ["washing", "completed", "declined", "cancelled"]:
+            if order.status in [*LAUNDRY_WITH_SHOP, "declined", "cancelled"]:
                 return Response(
                     {"error": "This order can no longer be declined"},
                     status=status.HTTP_400_BAD_REQUEST
@@ -1095,7 +1090,7 @@ class CancelOrderView(APIView):
                     status=status.HTTP_403_FORBIDDEN
                 )
 
-            if order.status in ["washing", "completed", "declined", "cancelled"]:
+            if order.status in [*LAUNDRY_WITH_SHOP, "declined", "cancelled"]:
                 return Response(
                     {"error": "This order can no longer be cancelled"},
                     status=status.HTTP_400_BAD_REQUEST
@@ -1153,7 +1148,7 @@ class CreateReviewView(APIView):
             )
 
         # 🚫 Can only review an order the shop actually completed
-        if order.status != "completed":
+        if order.status not in ["completed", "delivered"]:
             return Response(
                 {"error": "You can only review an order after it's completed"},
                 status=status.HTTP_400_BAD_REQUEST
@@ -1276,7 +1271,7 @@ class ArchiveOrderView(APIView):
             )
 
         # ONLY TERMINAL ORDERS — nothing left to happen to them
-        if order.status not in ["completed", "declined", "cancelled"]:
+        if order.status not in ["completed", "delivered", "declined", "cancelled"]:
 
             return Response(
                 {
@@ -1425,5 +1420,3 @@ class MarkAllNotificationsReadView(APIView):
         ).update(is_read=True)
 
         return Response({"message": "All notifications marked as read"})
-
-

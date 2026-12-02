@@ -12,7 +12,7 @@ from .services.owner_stats import owner_stats
 from .test_wallet import WalletTestCase
 
 STATS = "/api/owner/stats/"
-ALL_STATUSES = {"pending", "confirmed", "washing", "completed", "declined", "cancelled"}
+ALL_STATUSES = {"pending", "confirmed", "picked_up", "washing", "completed", "out_for_delivery", "delivered", "declined", "cancelled"}
 
 
 class OwnerStatsTests(WalletTestCase):
@@ -80,7 +80,8 @@ class OwnerStatsTests(WalletTestCase):
 
         self.assertEqual(data["total_orders"], 9)
         self.assertEqual(data["status_counts"], {
-            "pending": 2, "confirmed": 1, "washing": 1, "completed": 3, "declined": 1, "cancelled": 1,
+            "pending": 2, "confirmed": 1, "picked_up": 0, "washing": 1, "completed": 3,
+            "out_for_delivery": 0, "delivered": 0, "declined": 1, "cancelled": 1,
         })
 
     def test_not_limited_to_the_first_page_of_orders(self):
@@ -149,3 +150,4 @@ class OwnerStatsTests(WalletTestCase):
             self.order(status)
         with self.assertNumQueries(2):
             owner_stats(self.owner)
+            

@@ -151,8 +151,11 @@ class Order(models.Model):
     STATUS_CHOICES = (
         ("pending", "Pending"),
         ("confirmed", "Confirmed"),
+        ("picked_up", "Picked up"),
         ("washing", "Washing"),
         ("completed", "Completed"),
+        ("out_for_delivery", "Out for delivery"),
+        ("delivered", "Delivered"),
         ("declined", "Declined"),
         ("cancelled", "Cancelled"),
     )
@@ -372,6 +375,22 @@ class Order(models.Model):
         null=True,
     )
 
+    # 🚚 Pickup and delivery of the laundry
+    picked_up_at = models.DateTimeField(
+        blank=True,
+        null=True,
+    )
+
+    out_for_delivery_at = models.DateTimeField(
+        blank=True,
+        null=True,
+    )
+
+    delivered_at = models.DateTimeField(
+        blank=True,
+        null=True,
+    )
+
     class Meta:
         ordering = ["-created_at"]
 
@@ -515,6 +534,9 @@ class Notification(models.Model):
         ("order_weighed", "Laundry Weighed"),
         ("price_approval", "Price Approval Needed"),
         ("price_accepted", "Price Accepted"),
+        ("order_picked_up", "Laundry Picked Up"),
+        ("order_delivering", "Out for Delivery"),
+        ("order_delivered", "Laundry Delivered"),
     )
     
     notif_type = models.CharField(

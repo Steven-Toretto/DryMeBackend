@@ -417,6 +417,9 @@ class OrderSerializer(serializers.ModelSerializer):
             "completed_at",
             "declined_at",
             "cancelled_at",
+            "picked_up_at",
+            "out_for_delivery_at",
+            "delivered_at",
 
             # REVIEW
             "has_review",
@@ -444,6 +447,9 @@ class OrderSerializer(serializers.ModelSerializer):
             "completed_at",
             "declined_at",
             "cancelled_at",
+            "picked_up_at",
+            "out_for_delivery_at",
+            "delivered_at",
         ]
 
     # ===========================
