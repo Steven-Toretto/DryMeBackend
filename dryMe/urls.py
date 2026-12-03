@@ -27,6 +27,9 @@ from .views import (
     ShopReviewsView,
     NotificationListView,
     NotificationMarkReadView,
+    MarkNotificationReadView,
+    NotificationDetailView,
+    NotificationClearView,
     UnreadNotificationCountView,
 )
 from .wallet_views import (
@@ -38,7 +41,6 @@ from .wallet_views import (
 
 from .stats_views import OwnerStatsView
 from .weigh_in_views import AcceptPriceView, WeighOrderView
-from .pickup_views import PickupSlotsView
 
 
 urlpatterns = [
@@ -61,9 +63,6 @@ urlpatterns = [
     # 🧺 SERVICES
     path('services/', ServiceListCreateView.as_view()),
     path('services/<int:pk>/', ServiceDetailView.as_view()),
-
-    # 🕒 PICKUP WINDOWS (public): which days and two-hour windows can be booked right now
-    path('pickup-slots/', PickupSlotsView.as_view()),
 
     # 📦 CUSTOMER ORDERS
     path('orders/', OrderListCreateView.as_view()),
@@ -116,6 +115,9 @@ urlpatterns = [
     # 🔔 NOTIFICATIONS
     path('notifications/', NotificationListView.as_view()),
     path('notifications/mark-read/', NotificationMarkReadView.as_view()),
+    path('notifications/clear/', NotificationClearView.as_view()),
+    path('notifications/<int:pk>/', NotificationDetailView.as_view()),
+    path('notifications/<int:pk>/read/', MarkNotificationReadView.as_view()),
     path('notifications/unread-count/', UnreadNotificationCountView.as_view()),
     path('owner/stats/', OwnerStatsView.as_view()),
 
@@ -127,3 +129,4 @@ if settings.DEBUG:
         settings.MEDIA_URL,
         document_root=settings.MEDIA_ROOT
     )
+    

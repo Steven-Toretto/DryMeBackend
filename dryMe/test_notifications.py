@@ -143,3 +143,4 @@ class NotificationApiShowsThemTests(WalletTestCase):
         client = APIClient()
         client.force_authenticate(self.customer)
         self.assertEqual(client.get("/api/notifications/").json()["count"], 0)
+        

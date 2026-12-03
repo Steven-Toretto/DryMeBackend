@@ -1404,9 +1404,12 @@ class MarkNotificationReadView(APIView):
             )
 
         notification.is_read = True
-        notification.save()
+        notification.save(update_fields=["is_read"])
 
-        return Response({"message": "Marked as read"})
+        return Response({
+            "message": "Marked as read",
+            "unread_count": Notification.objects.filter(user=request.user, is_read=False).count(),
+        })
 
 
 class MarkAllNotificationsReadView(APIView):
@@ -1420,3 +1423,58 @@ class MarkAllNotificationsReadView(APIView):
         ).update(is_read=True)
 
         return Response({"message": "All notifications marked as read"})
+
+
+# ===============================
+# 🗑️ DELETE ONE NOTIFICATION
+# ===============================
+class NotificationDetailView(APIView):
+    """DELETE notifications/<pk>/ — remove one of the signed-in user's own notifications."""
+
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, pk):
+        deleted, _ = Notification.objects.filter(pk=pk, user=request.user).delete()
+        if not deleted:
+            return Response(
+                {"error": "Notification not found"},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        return Response({
+            "deleted": 1,
+            "unread_count": Notification.objects.filter(user=request.user, is_read=False).count(),
+        })
+
+
+# ===============================
+# 🧹 DELETE MANY NOTIFICATIONS
+# ===============================
+class NotificationClearView(APIView):
+    """
+    DELETE notifications/clear/?scope=read   — delete the ones already read (the default)
+    DELETE notifications/clear/?scope=all    — delete everything
+    Only ever touches the signed-in user's own notifications.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request):
+        scope = request.query_params.get("scope", "read")
+        if scope not in ("read", "all"):
+            return Response(
+                {"error": "scope must be 'read' or 'all'"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        queryset = Notification.objects.filter(user=request.user)
+        if scope == "read":
+            queryset = queryset.filter(is_read=True)
+
+        deleted, _ = queryset.delete()
+
+        return Response({
+            "deleted": deleted,
+            "unread_count": Notification.objects.filter(user=request.user, is_read=False).count(),
+        })
+    
